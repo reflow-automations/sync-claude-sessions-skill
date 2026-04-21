@@ -1,36 +1,51 @@
 ---
 name: sync-claude-sessions
 description: >
-  Sets up Syncthing to sync Claude Code conversation history between two Windows machines,
-  so the user can access their full chat history from any computer.
-  Use this skill whenever the user wants to sync Claude chats between computers, access
-  Claude Code sessions from multiple devices, set up cross-device Claude history, share
-  Claude conversations between desktop and laptop, or asks why their Claude chats don't
-  show up on another machine. Also trigger if the user mentions missing sessions, wanting
-  cloud sync for Claude, or setting up Claude on a new PC while keeping old chats.
+  Sets up Syncthing to sync Claude Code Desktop conversation history between two Windows
+  machines, so the user can access their full chat history from any computer.
+  Use this skill whenever the user wants to sync Claude Code Desktop chats between
+  computers, access their Claude desktop app sessions from multiple devices, set up
+  cross-device Claude history, share Claude conversations between desktop and laptop,
+  or asks why their Claude chats don't show up on another machine. Also trigger if the
+  user mentions missing sessions, wanting cloud sync for Claude, or setting up Claude
+  on a new PC while keeping old chats.
+  Scope: Claude Code Desktop (the Claude desktop app) on Windows. The standalone
+  Claude Code CLI uses a different on-disk format and is not covered by the merge script.
   This skill handles the full setup end-to-end: Syncthing installation, correct folder
   identification, UUID merge script, autostart, and device pairing.
 ---
 
-# Sync Claude Code Sessions with Syncthing
+# Sync Claude Code Desktop Sessions with Syncthing
 
 This skill sets up [Syncthing](https://syncthing.net/) — a free, open-source, peer-to-peer
-sync tool — to keep Claude Code conversation history in sync across Windows machines.
-No cloud account needed; devices sync directly over the local network (or remotely).
+sync tool — to keep **Claude Code Desktop** (the Claude desktop app) conversation history
+in sync across Windows machines. No cloud account needed; devices sync directly over the
+local network (or remotely).
+
+> **Scope:** This skill targets the Claude desktop app's session folder
+> (`%APPDATA%\Claude\claude-code-sessions\`). The standalone **Claude Code CLI**
+> (`claude` in terminal) stores conversations in `~/.claude\projects\` as `.jsonl` files —
+> a different format. The Syncthing pairing steps work the same, but the merge script in
+> Step 5 would need to be rewritten for CLI files. If the user is using the CLI, tell
+> them this skill doesn't fully cover their setup and point them at the README's
+> "Contributing" section.
 
 ---
 
 ## What gets synced
 
-Claude Code stores conversations in two separate locations:
+The Claude desktop app stores Claude Code sessions in:
 
-| Location | Contains |
-|---|---|
-| `%APPDATA%\Claude\claude-code-sessions\` | **Desktop app** conversations (primary) |
-| `%USERPROFILE%\.claude\projects\` | **CLI** (`claude` in terminal) conversations |
+```
+%APPDATA%\Claude\claude-code-sessions\
+```
 
-**Sync the desktop app folder** (`claude-code-sessions`) unless the user specifically uses
-the CLI — or sync both.
+This is what the skill syncs. Do **not** sync the parent `%APPDATA%\Claude\` folder —
+it also contains browser cache, GPU cache, and IndexedDB (gigabytes of data that
+shouldn't be replicated).
+
+The separate CLI folder (`%USERPROFILE%\.claude\projects\`) is out of scope for this
+skill.
 
 > **UUID folders:** Inside `claude-code-sessions` is an account UUID folder, and inside
 > that is one or more workspace UUID folders. Each machine has its own workspace UUID.

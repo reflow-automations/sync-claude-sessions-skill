@@ -1,12 +1,20 @@
 # Sync Claude Code Sessions Across Machines
 
-Keep your **Claude Code** conversation history in sync between multiple Windows computers
-using [Syncthing](https://syncthing.net/) — free, open-source, peer-to-peer, no cloud
-account required.
+Keep your **Claude Code Desktop** conversation history in sync between multiple Windows
+computers using [Syncthing](https://syncthing.net/) — free, open-source, peer-to-peer,
+no cloud account required.
 
-> **The problem this solves:** Claude Code stores its chat history locally per machine.
-> If you use Claude on a desktop *and* a laptop, your conversations don't automatically
-> follow you. This repo shows you how to fix that.
+> **The problem this solves:** the Claude desktop app (with Claude Code / agent mode)
+> stores its chat history locally per machine. If you use it on a desktop *and* a laptop,
+> your conversations don't automatically follow you. This repo shows you how to fix that.
+
+## Scope — what this works with
+
+| | Supported? |
+|---|---|
+| **Claude Code Desktop** (Claude desktop app, folder `%APPDATA%\Claude\claude-code-sessions\`) | ✅ Yes — this is what the skill targets |
+| **Claude Code CLI** (`claude` command in terminal, folder `~/.claude\projects\`) | ⚠️ Not yet — different file format (`.jsonl` per project instead of `local_*.json` per session). The Syncthing setup still applies, but the merge script would need rewriting. PRs welcome. |
+| **macOS / Linux** | ❌ Not yet — PRs very welcome |
 
 ---
 
@@ -18,8 +26,9 @@ account required.
 | [`README.md`](./README.md) | This file — instructions for manual setup |
 
 You can use either path:
-- **Have Claude do it:** install the skill and say *"sync my Claude sessions between my laptop and desktop"*
-- **Do it yourself:** follow the steps in `SKILL.md` manually — every command is a PowerShell one-liner you can copy/paste
+- **Easiest — let Claude Code walk you through it:** paste this repo's URL into Claude Code Desktop and ask *"can you help me set this up?"* Claude will read the skill and guide you step by step.
+- **Install the skill:** drop `SKILL.md` into Claude Code as an Agent Skill, then trigger it with *"sync my Claude Code Desktop sessions between my laptop and desktop."*
+- **Do it yourself:** follow the steps in `SKILL.md` manually — every command is a PowerShell one-liner you can copy/paste.
 
 ---
 
@@ -72,9 +81,13 @@ gets lost.
 
 This is a **community workaround**, not an official Anthropic feature:
 
+- **Claude Code Desktop only.** Built and tested against the Claude desktop app's
+  `claude-code-sessions` folder. The standalone `claude` CLI stores history differently
+  (`~/.claude\projects\` with `.jsonl` files per project) and the merge script won't work
+  as-is for it.
 - **Windows only.** No Mac/Linux instructions yet — contributions welcome.
 - **Local file format.** The merge script assumes session files are named `local_*.json`.
-  If Claude Code changes its on-disk format, the script will need updating.
+  If the Claude desktop app changes its on-disk format, the script will need updating.
 - **No conflict resolution beyond "newest wins".** If you edit the *same* conversation on
   two machines while offline, Syncthing may flag a conflict. In practice this is rare —
   you're usually only active on one machine at a time.
@@ -98,9 +111,9 @@ gotchas we actually hit when building this (silent `Expand-Archive` failures, th
 ## Contributing
 
 Pull requests welcome — especially for:
+- A variant that handles the Claude Code **CLI** sessions (`~/.claude/projects/`, `.jsonl` format) alongside the desktop app
 - macOS / Linux versions of the setup scripts
 - A version that uses [Resilio Sync](https://www.resilio.com/) or [SyncTrayzor](https://github.com/canton7/SyncTrayzor) instead of raw Syncthing
-- Handling the Claude Code **CLI** sessions (`~/.claude/projects/`) in addition to the desktop app
 
 If you try this on a fresh setup and something doesn't work, open an issue with the exact
 error — the SKILL.md gets better every time someone hits a new edge case.
