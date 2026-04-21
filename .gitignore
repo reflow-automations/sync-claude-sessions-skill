@@ -1,0 +1,14 @@
+# Windows
+Thumbs.db
+Desktop.ini
+*.lnk
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local test artifacts
+*.log
+*.tmp
