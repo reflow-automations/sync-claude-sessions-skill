@@ -32,6 +32,59 @@ local network (or remotely).
 
 ---
 
+## ⚠️ CRITICAL — Read this before you run any commands
+
+**The Claude desktop app installs from the Microsoft Store and runs inside an MSIX
+sandbox.** When you (Claude) execute PowerShell inside a Claude Code Desktop session,
+file writes to `%LOCALAPPDATA%`, `%APPDATA%`, and similar user-profile paths are
+**silently redirected** to a per-app sandbox folder:
+
+```
+C:\Users\<user>\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\...
+```
+
+If you blindly run the install commands from inside a Claude Code Desktop session, this
+happens:
+
+1. Syncthing extracts to the sandbox path, not `%LOCALAPPDATA%\Syncthing\`
+2. The startup shortcut you create points to the sandbox `syncthing.exe`
+3. On the next Windows login, Windows starts the **sandbox** Syncthing — empty config,
+   new Device ID, no folders, not paired with anything
+4. The user sees the web UI on `localhost:8384` looking blank and confused
+
+**How to avoid this — pick one:**
+
+- **Best:** tell the user to run the PowerShell commands themselves in a regular
+  PowerShell window outside Claude Code Desktop (Win+R → `powershell`). This bypasses
+  the sandbox entirely.
+- **If running inside Claude Code Desktop:** use **hardcoded absolute paths**
+  (`C:\Users\<user>\AppData\Local\Syncthing\syncthing.exe`) for everything — never
+  `$env:LOCALAPPDATA` or `%LOCALAPPDATA%`. After creating any startup shortcut, **read
+  it back** and verify `TargetPath` doesn't contain `\Packages\Claude_`. If it does,
+  rewrite the shortcut with the hardcoded real path.
+
+**Verification step (always do this after install):**
+
+```powershell
+$realPath = "C:\Users\$env:USERNAME\AppData\Local\Syncthing\syncthing.exe"
+$lnk = "C:\Users\$env:USERNAME\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Syncthing.lnk"
+$sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+if ($sc.TargetPath -ne $realPath) {
+    Write-Host "❌ Shortcut points to: $($sc.TargetPath)"
+    Write-Host "   Rewriting to: $realPath"
+    $sc.TargetPath = $realPath
+    $sc.Save()
+} else {
+    Write-Host "✅ Startup shortcut targets the real Syncthing"
+}
+```
+
+Run this same check for `MergeClaudeSessions.lnk`. If either shortcut still has a
+`Packages\Claude_*` path in `TargetPath`, the user's auto-start is broken even though
+the shortcut "exists."
+
+---
+
 ## What gets synced
 
 The Claude desktop app stores Claude Code sessions in:
@@ -101,19 +154,36 @@ Write-Host "Syncthing running. Web UI: http://localhost:8384"
 
 ## Step 2 — Add Syncthing to Windows startup
 
-Run on **each machine**:
+Run on **each machine**. Note the use of **hardcoded absolute paths** — this is the
+safest approach when the script might be running inside Claude Code Desktop's sandbox
+(see the warning at the top of this skill).
 
 ```powershell
-$stExe = "$env:LOCALAPPDATA\Syncthing\syncthing.exe"
-$shortcutPath = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Syncthing.lnk"
+# Hardcoded paths to avoid sandbox redirection
+$user = $env:USERNAME
+$stExe        = "C:\Users\$user\AppData\Local\Syncthing\syncthing.exe"
+$shortcutPath = "C:\Users\$user\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Syncthing.lnk"
+
 $wsh = New-Object -ComObject WScript.Shell
-$sc = $wsh.CreateShortcut($shortcutPath)
+$sc  = $wsh.CreateShortcut($shortcutPath)
 $sc.TargetPath = $stExe
-$sc.Arguments = "--no-browser"
+$sc.Arguments  = "--no-browser"
+$sc.WorkingDirectory = "C:\Users\$user\AppData\Local\Syncthing"
 $sc.WindowStyle = 7   # minimized
 $sc.Description = "Syncthing file synchronization"
 $sc.Save()
-Write-Host "Autostart configured: $shortcutPath"
+
+# CRITICAL: verify the shortcut didn't get sandbox-redirected
+$check = $wsh.CreateShortcut($shortcutPath)
+if ($check.TargetPath -like "*\Packages\Claude_*") {
+    Write-Host "❌ Shortcut was redirected into the Claude sandbox!"
+    Write-Host "   Current target: $($check.TargetPath)"
+    Write-Host "   Run this script from a regular PowerShell window (Win+R -> powershell)"
+    Write-Host "   instead of from inside Claude Code Desktop."
+} else {
+    Write-Host "✅ Autostart configured: $shortcutPath"
+    Write-Host "   Target: $($check.TargetPath)"
+}
 ```
 
 ---
@@ -208,17 +278,29 @@ foreach ($folder in $workspaceFolders) {
 
 ## Step 6 — Autostart the merge script at login
 
+Same hardcoded-paths discipline as Step 2:
+
 ```powershell
-$scriptPath = "$env:LOCALAPPDATA\Syncthing\merge-claude-sessions.ps1"
-$shortcutPath = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\MergeClaudeSessions.lnk"
+$user = $env:USERNAME
+$scriptPath   = "C:\Users\$user\AppData\Local\Syncthing\merge-claude-sessions.ps1"
+$shortcutPath = "C:\Users\$user\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\MergeClaudeSessions.lnk"
+
 $wsh = New-Object -ComObject WScript.Shell
-$sc = $wsh.CreateShortcut($shortcutPath)
-$sc.TargetPath  = "powershell.exe"
+$sc  = $wsh.CreateShortcut($shortcutPath)
+$sc.TargetPath  = "C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe"
 $sc.Arguments   = "-WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptPath`""
 $sc.WindowStyle = 7
 $sc.Description = "Merge Claude Code sessions from synced devices"
 $sc.Save()
-Write-Host "Merge script autostart configured."
+
+# Verify the merge script actually exists at the real path (not just inside the sandbox)
+if (-not (Test-Path $scriptPath)) {
+    Write-Host "❌ Merge script not found at $scriptPath"
+    Write-Host "   The Step 5 file write was likely redirected into the Claude sandbox."
+    Write-Host "   Re-run Step 5 from a regular PowerShell window."
+} else {
+    Write-Host "✅ Merge script autostart configured."
+}
 
 # Run once now (won't do anything until sync completes and a second UUID folder appears)
 & powershell.exe -ExecutionPolicy Bypass -File $scriptPath
@@ -258,6 +340,8 @@ Get-ChildItem $acct.FullName -Directory | Select-Object Name, LastWriteTime
 | `Get-ChildItem` shows empty but files exist | Known PowerShell sandbox quirk — use `.NET` IO directly: `[System.IO.Directory]::GetFiles($path)` |
 | Wrong sessions folder synced | Confirm path is `%APPDATA%\Claude\claude-code-sessions` (Roaming), **not** `%LOCALAPPDATA%\Claude` (Local). |
 | Syncthing uses too much CPU | In the web UI, set a sync interval or exclude large subfolders like `blob_storage`. |
+| Web UI shows empty config / wrong Device ID after a Windows restart | Your startup shortcut is launching the **sandbox** Syncthing, not the real one. Open the shortcut's properties (right-click `Syncthing.lnk` in `shell:startup` → Properties) and check the Target. If it contains `\Packages\Claude_*`, edit it to `C:\Users\<user>\AppData\Local\Syncthing\syncthing.exe`. Same for `MergeClaudeSessions.lnk`. |
+| Two Syncthing processes running on different ports | One real, one sandbox. Stop both with `Get-Process syncthing \| Stop-Process -Force`, then start the real one explicitly: `Start-Process "C:\Users\<user>\AppData\Local\Syncthing\syncthing.exe" -ArgumentList "--no-browser"`. |
 
 ---
 

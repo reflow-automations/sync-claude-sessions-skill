@@ -26,9 +26,36 @@ no cloud account required.
 | [`README.md`](./README.md) | This file — instructions for manual setup |
 
 You can use either path:
-- **Easiest — let Claude Code walk you through it:** paste this repo's URL into Claude Code Desktop and ask *"can you help me set this up?"* Claude will read the skill and guide you step by step.
+- **Easiest — let Claude Code walk you through it:** paste this repo's URL into Claude Code Desktop and ask *"can you help me set this up?"* Claude will read the skill and guide you step by step. ⚠️ See "Sandbox gotcha" below before you start.
 - **Install the skill:** drop `SKILL.md` into Claude Code as an Agent Skill, then trigger it with *"sync my Claude Code Desktop sessions between my laptop and desktop."*
 - **Do it yourself:** follow the steps in `SKILL.md` manually — every command is a PowerShell one-liner you can copy/paste.
+
+## ⚠️ Sandbox gotcha (please read)
+
+The Claude desktop app installs from the Microsoft Store and runs inside an MSIX
+sandbox. When Claude Code Desktop runs PowerShell on your behalf, **writes to
+`%LOCALAPPDATA%` and `%APPDATA%` get silently redirected** into a Claude-only sandbox
+folder.
+
+This means: if you let Claude run the install commands inside its own session, you may
+end up with two Syncthing installations — a real one (empty, never started) and a
+sandbox one (running but with no folders, fresh Device ID). The startup shortcut may
+also point to the sandbox version, so on the next Windows reboot, the broken sandbox
+copy starts up automatically and the real one stays cold.
+
+**Two ways to avoid this:**
+
+1. **Run the setup yourself in a regular PowerShell window** (Win+R → `powershell`).
+   Copy commands from `SKILL.md` and paste them into that window. Nothing gets
+   sandboxed.
+2. **If you do let Claude run them inside Claude Code Desktop**, after every step that
+   creates files or shortcuts, ask Claude to verify nothing was redirected. The skill
+   has built-in checks that detect `\Packages\Claude_*` paths in shortcut targets and
+   warn you when they appear. Don't ignore that warning.
+
+If you've already run into this and your auto-start is broken, see "Troubleshooting"
+in `SKILL.md` — the fix is to edit the shortcut's Target path to point to
+`C:\Users\<user>\AppData\Local\Syncthing\syncthing.exe`.
 
 ---
 
